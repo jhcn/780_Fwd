@@ -127,6 +127,15 @@ sys.taskInit(function()
 	-- 等待联网
 	sys.waitUntil('IP_READY')
 
+	-- DNS
+	do
+		local dns = config.system.network.dns or {}
+		for i, v in ipairs(dns) do
+			socket.setDNS(nil, i, v)
+			print('DNS', i, v)
+		end
+	end
+
 	-- 随机种子
 	do
 		local seed = tonumber(mcu.ticks() or os.clock()) or 0
@@ -184,6 +193,12 @@ sys.taskInit(function()
 end)
 
 do
+	-- 首次SIM卡IND
+	sys.taskInit(function()
+		sys.waitUntil('SIM_IND')
+		sys.publish('IP_LOSE')
+	end)
+
 	-- 重置LTE协议栈
 	local function rst(e)
 		print('网络重置', '原因', e)
@@ -192,18 +207,12 @@ do
 
 	do
 		local rdy = false
-		do
-			local dns = config.system.network.dns or {}
-			-- 每次IP_READY
-			sys.subscribe('IP_READY', function(ip, adapter)
-				print('已联网', adapter, socket.localIP())
-				rdy = true
-				for i, v in ipairs(dns) do
-					socket.setDNS(adapter, i, v)
-					print('网卡', adapter, 'DNS', i, v)
-				end
-			end)
-		end
+
+		-- 每次IP_READY
+		sys.subscribe('IP_READY', function(ip, adapter)
+			print('已联网', adapter, socket.localIP())
+			rdy = true
+		end)
 
 		-- IP_READY检测
 		-- 场景 1 开机未联网 2 断网未恢复联网
@@ -260,22 +269,6 @@ do
 			-- https://gitee.com/openLuat/LuatOS/releases/tag/v2020.ec7xx.release
 		end
 	end
-end
-
-do
-	-- 每次SIM卡RDY
-	sys.subscribe('SIM_IND', function(status, value)
-		if status ~= 'RDY' then return end
-		mobile.config(mobile.CONF_STATICCONFIG, 1)	-- 开启静态网络优化
-		mobile.config(mobile.CONF_QUALITYFIRST, 2)	-- 网络切换以信号质量优先
-	end)
-
-	-- 首次SIM卡RDY
-	sys.taskInit(function()
-		local _, status = sys.waitUntil('SIM_IND')
-		if status ~= 'RDY' then return end
-		sys.publish('IP_LOSE')
-	end)
 end
 
 do
