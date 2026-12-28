@@ -6,12 +6,6 @@ local sim = {
 	end
 }
 
--- 每次SIM卡RDY
-sys.subscribe('SIM_RDY', function()
-	mobile.config(mobile.CONF_STATICCONFIG, 1)	-- 开启静态网络优化
-	mobile.config(mobile.CONF_QUALITYFIRST, 2)	-- 网络切换以信号质量优先
-end)
-
 do
 	-- 运营商
 	local map = {
@@ -49,6 +43,12 @@ do
 		sim.number = pf.number or mobile.number(id) or mobile.number()
 	end)
 end
+
+-- 每次SIM卡RDY
+sys.subscribe('SIM_RDY', function()
+	mobile.config(mobile.CONF_STATICCONFIG, 1)	-- 开启静态网络优化
+	mobile.config(mobile.CONF_QUALITYFIRST, 2)	-- 网络切换以信号质量优先
+end)
 
 do
 	-- 状态对应中文释义

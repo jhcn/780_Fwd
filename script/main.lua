@@ -121,10 +121,9 @@ do
 	end
 end
 
--- 首次联网后的操作
+-- 首次联网
 sys.taskInit(function()
 
-	-- 等待联网
 	sys.waitUntil('IP_READY')
 
 	-- DNS
@@ -327,7 +326,7 @@ end
 
 -- VoLTE功能
 do
-	local e = {
+	local map = {
 		['READY']			 = '就绪',
 		['PLAY']			 = '正振铃',
 		['INCOMINGCALL']	 = '有电话呼入',
@@ -371,7 +370,7 @@ do
 				cc.hangUp(sim.id)
 			end
 		end
-		print('语音通话/VoLTE', e[status] or '', status, cc.lastNum(), incall, cnt)
+		print('语音通话/VoLTE', map[status] or '', status, cc.lastNum(), incall, cnt)
 	end)
 end
 
