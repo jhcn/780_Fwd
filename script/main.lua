@@ -162,30 +162,34 @@ sys.taskInit(function()
 
 	-- 开机通知
 	if config.forward.start_msg == 1 then
-		local content = {
-			imsi	= sim.imsi,
-			plmn	= sim.plmn,
-			iccid	= sim.iccid,
-			number	= sim.number,
-			brand	= sim.brand,
-			apn		= cellular.apn(),
-			rsrp	= cellular.rsrp(),
-			csq		= cellular.csq(),
-			muid	= module.muid,
-			imei	= module.imei,
-			vbat	= module.vbat(),
-			temp	= module.temp(),
-			uptime	= module.uptime()
-		}
-		-- 转为字符串
 		local txt = {}
-		for k, v in pairs(content) do
-			txt[#txt + 1] = string.format('%-10s%s', k, v)
+		-- 中文标签补齐到四字宽，值列前统一留三个全角空格。
+		local gap = 3
+		local function add_row(label, value)
+			if value 		== nil then return end
+			local padding 	= math.max(0, 4 - utf8.len(label)) + gap
+			txt[#txt + 1] 	= label .. string.rep('\u{3000}', padding) .. tostring(value)
 		end
+
+		add_row('用户标识', sim.imsi)
+		add_row('网络代码', sim.plmn)
+		add_row('卡片编号', sim.iccid)
+		add_row('本机号码', sim.number)
+		add_row('运营商', 	sim.brand)
+		add_row('接入点', 	cellular.apn())
+		add_row('接收功率', cellular.rsrp())
+		add_row('信号质量', cellular.csq())
+		add_row('模组标识', module.muid)
+		add_row('设备串号', module.imei)
+		add_row('电源电压', module.vbat())
+		add_row('芯片温度', module.temp())
+		add_row('运行时长', string.format('%.3f秒', module.uptime() / 1000))
+
+		local content = table.concat(txt, '\n')
 		fwd.add({
-			typ		= 'msg',
-			content = table.concat(txt, '\n'),
-			from	= module.name
+			typ 	= 'msg',
+			content = content,
+			from 	= module.name
 		})
 	end
 
