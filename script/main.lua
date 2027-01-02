@@ -4,18 +4,11 @@ VERSION = '0.06.7'								-- 版本号，不能有空格
 _G.sys	   = require 'sys'
 _G.sysplus = require 'sysplus'
 
-_G.rdy = {
-	sms = false,
-	ip  = false
-}
+_G.rdy = { sms = false, ip = false }
 
--- 更新就绪状态
-sys.subscribe('SMS_READY', function() rdy.sms = true end) -- 短信就绪
-sys.subscribe('IP_READY',  function() rdy.ip  = true end) -- 网络就绪
-sys.subscribe('IP_LOSE',   function()
-	rdy.sms = false
-	rdy.ip  = false
-end)
+sys.subscribe('SMS_READY', function() rdy.sms = true end) 					-- 短信就绪
+sys.subscribe('IP_READY',  function() rdy.ip  = true end)					-- 网络就绪
+sys.subscribe('IP_LOSE',   function() rdy.sms, rdy.ip = false, false end)	-- 断网
 
 do
 	-- 统一新老固件print行为
@@ -339,7 +332,7 @@ do
 	-- v为0时，挂断，cnt = 0 incall = false
 	local function upd(v)
 		incall = v == 1
-		cnt	   = v == 1 and cnt + 1 or 0
+		cnt	   = incall and cnt + 1 or 0
 	end
 
 	sys.subscribe('CC_IND', function(status)
