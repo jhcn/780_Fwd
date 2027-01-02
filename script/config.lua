@@ -42,11 +42,20 @@ return {
 		smtp = {
 			enabled = 0,
 			account = {
-				from = '123@qq.com',
-				auth = 'xxx',
-				host = 'smtp.qq.com',
-				port = 465,
-				ssl  = 1
+				{
+					from = '123@qq.com',
+					auth = 'xxx',
+					host = 'smtp.qq.com',
+					port = 465,
+					ssl  = 1
+				},
+				{
+					from = '123@foxmail.com',
+					auth = 'xxx',
+					host = 'smtp.qq.com',
+					port = 465,
+					ssl  = 1
+				}
 			},
 			rcpts = {
 				'huadev@icloud.com',

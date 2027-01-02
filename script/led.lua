@@ -31,12 +31,9 @@ local led = {
 	end
 }
 
-sys.subscribe('led_rdy', function()
-	sys.timerLoopStart(sw, 1000 * 3, 'event', 0, 1)
-end)
-
 sys.subscribe('IP_READY', function() sw('network', 1)  end) -- 联网，亮
 sys.subscribe('IP_LOSE',  function() sw('network', 0)  end) -- 断网，灭
 sys.subscribe('job_enq',  function() sw('event', 0, 4) end) -- 事件，闪
+sys.subscribe('led_rdy',  function() sys.timerLoopStart(sw, 1000 * 3, 'event', 0, 1) end)
 
 return led

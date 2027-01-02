@@ -5,6 +5,19 @@ VERSION = '0.06.7'								-- 版本号，不能有空格
 _G.sys	   = require 'sys'
 _G.sysplus = require 'sysplus'
 
+_G.rdy = {
+	sms = false,
+	ip  = false
+}
+
+-- 更新就绪状态
+sys.subscribe('SMS_READY', function() rdy.sms = true end) -- 短信就绪
+sys.subscribe('IP_READY',  function() rdy.ip  = true end) -- 网络就绪
+sys.subscribe('IP_LOSE',   function()
+	rdy.sms = false
+	rdy.ip  = false
+end)
+
 do
 	-- 统一新老固件print行为
 	-- https://gitee.com/openluat/LuatOS/commit/2635e00facb753e5513318f776c9e1a3f1514bc3
@@ -147,17 +160,17 @@ sys.taskInit(function()
 	do
 		local cfg = config.system.sync.time or {}
 		local srv = cfg.sntp or {}
-		local gap = 1000 * 5
-		local function fn()
-			local year = tonumber(os.date('%Y')) or 0
-			if cfg.enabled ~= 1 or #srv < 1 or year > 2025 then return end
+		local function fn(gap)
+			if cfg.enabled ~= 1 or #srv < 1 then return end
 			sys.timerStart(function()
-				gap = 1000 * 60 * 5
-				socket.sntp(srv)
-				fn()
+				local year = tonumber(os.date('%Y')) or 0
+				if year < 2027 then
+					socket.sntp(srv)
+					fn(1000 * 60 * 5)
+				end
 			end, gap)
 		end
-		fn()
+		fn(1000 * 5)
 	end
 
 	-- 开机通知
@@ -192,82 +205,72 @@ sys.taskInit(function()
 end)
 
 do
-	-- 首次SIM卡IND
-	sys.taskInit(function()
-		sys.waitUntil('SIM_IND')
-		sys.publish('IP_LOSE')
-	end)
-
 	-- 重置LTE协议栈
 	local function rst(e)
 		print('网络重置', '原因', e)
 		mobile.reset()
 	end
 
-	do
-		local rdy = false
-
-		-- 每次IP_READY
-		sys.subscribe('IP_READY', function(ip, adapter)
-			print('已联网', adapter, socket.localIP())
-			rdy = true
-		end)
-
-		-- IP_READY检测
-		-- 场景 1 开机未联网 2 断网未恢复联网
-		sys.subscribe('IP_LOSE', function()
-			rdy = false
-			sys.taskInit(function()
-				local succ = sys.waitUntil('IP_READY', 1000 * 10)
-				-- 两者皆为false，条件才成立
-				if not (rdy or succ) then
-					rst('开机/断网，超时未联网')
-				end
-			end)
-		end)
-	end
-	
-	do
-		local rdy = false
-
-		-- 每次SMS_READY
-		sys.subscribe('SMS_READY', function()
-			rdy = true
-			print('短信功能', '就绪')
-		end)
-
-		-- SMS_READY检测
-		do
-			-- 开关关闭，不检测
-			-- 命中例外，不检测
-			local chk = config.system.check.ready.sms == 1
-			local bsp = rtos.bsp():lower()
-
-			-- 命中例外时，赋值chk为false
-			for _, v in ipairs({ '780epv', '718pv' }) do
-				if (bsp:endsWith(v)) then
-					chk = false
-				end
+	-- IP_READY检测
+	-- 场景 1 开机未联网 2 断网未恢复联网
+	sys.subscribe('IP_LOSE', function()
+		sys.taskInit(function()
+			local succ = sys.waitUntil('IP_READY', 1000 * 10)
+			-- 两者皆为false，条件才成立
+			if not (rdy.ip or succ) then
+				rst('开机/断网，超时未联网')
 			end
+		end)
+	end)
 
-			-- chk为false时，不检测
-			if chk then
-				sys.subscribe('IP_LOSE', function()
-					rdy = false
-					sys.taskInit(function()
-						local succ = sys.waitUntil('SMS_READY', 1000 * 20)
-						-- 两者皆为false，条件才成立
-						if not (rdy or succ) then
-							rst('短信功能超时未就绪')
-						end
-					end)
-				end)
+	-- SMS_READY检测
+	do
+		-- 开关关闭，不检测
+		-- 命中例外，不检测
+		local chk = config.system.check.ready.sms == 1
+		local bsp = rtos.bsp():lower()
+
+		-- 命中例外时，赋值chk为false
+		for _, v in ipairs({ '780epv', '718pv' }) do
+			if (bsp:endsWith(v)) then
+				chk = false
 			end
-			-- 不支持SMS_READY的底层，将造成周期性mobile.reset()。不确定时，保持功能关闭
-			-- https://gitee.com/openLuat/LuatOS/releases/tag/v1118.ec618.release
-			-- https://gitee.com/openLuat/LuatOS/releases/tag/v2020.ec7xx.release
 		end
+
+		-- chk为false时，不检测
+		if chk then
+			sys.subscribe('IP_LOSE', function()
+				sys.taskInit(function()
+					local succ = sys.waitUntil('SMS_READY', 1000 * 20)
+					-- 两者皆为false，条件才成立
+					if not (rdy.sms or succ) then
+						rst('短信功能超时未就绪')
+					end
+				end)
+			end)
+		end
+		-- 不支持SMS_READY的底层，将造成周期性mobile.reset()。不确定时，保持功能关闭
+		-- https://gitee.com/openLuat/LuatOS/releases/tag/v1118.ec618.release
+		-- https://gitee.com/openLuat/LuatOS/releases/tag/v2020.ec7xx.release
 	end
+
+	-- 首次SIM卡IND
+	sys.taskInit(function()
+		sys.waitUntil('SIM_IND')
+		sys.publish('IP_LOSE')
+	end)
+end
+
+do
+	-- 每次IP_READY
+	sys.subscribe('IP_READY', function(ip, adapter)
+		print('已联网', adapter, socket.localIP())
+	end)
+
+	-- 每次SMS_READY
+	sys.subscribe('SMS_READY', function()
+		print('短信功能', '就绪')
+	end)
 end
 
 do

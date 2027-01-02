@@ -180,6 +180,9 @@ local run = {
 			local account = sets.smtp.account
 			local options = sets.smtp.options
 
+			-- 随机多个用户配置中的一个
+			account = account[math.random(#account)]
+
 			-- 邮件正文每76字符切割为一行
 			local bdb64 = b64e(data.body)
 			local bdprt = {}
@@ -277,7 +280,7 @@ local fwd = {
 
 		-- 初始化SMTP
 		smtp = function(cfg)
-			local rcpts = (type(cfg.rcpts) == 'table' and next(cfg.rcpts) and cfg.enabled == 1) and cfg.rcpts or {}
+			local rcpts = (cfg.enabled == 1 and next(cfg.rcpts)) and cfg.rcpts or {}
 			local  opts = cfg.options or {}
 			sets['smtp'] = {
 				account = cfg.account or {},
@@ -332,36 +335,31 @@ local fwd = {
 }
 
 -- 队列处理
-do
-	local rdy = false
-	sys.taskInit(function()
-		sys.waitUntil('IP_READY')
-		local seq = 1
-		while true do
-			if not next(jobs) then
-				sys.waitUntil('job_enq')
+sys.taskInit(function()
+	sys.waitUntil('IP_READY')
+	local seq = 1
+	while true do
+		if not next(jobs) then
+			sys.waitUntil('job_enq')
+		else
+			if not rdy.ip then
+				sys.wait(1000 * 10)
 			else
-				if not rdy then
-					sys.wait(1000 * 10)
-				else
-					local fid = table.concat({'fwd', 'id', seq}, '_')
-					local job = table.remove(jobs, 1)
-					print(json.encode(job))
-					run[job.msgtyp](job, fid)
-					sys.waitUntil(fid, 1000 * 60 * 10)
-					sys.wait(100)
-					if seq % 2 == 0 then
-						collectgarbage('collect')
-					end
-					seq = seq + 1
-					print(fid, '结束', #jobs, '个待处理', '\n\n')
+				local fid = table.concat({'fwd', 'id', seq}, '_')
+				local job = table.remove(jobs, 1)
+				print(json.encode(job))
+				run[job.msgtyp](job, fid)
+				sys.waitUntil(fid, 1000 * 60 * 10)
+				sys.wait(100)
+				if seq % 2 == 0 then
+					collectgarbage('collect')
 				end
+				seq = seq + 1
+				print(fid, '结束', #jobs, '个待处理', '\n\n')
 			end
 		end
-	end)
-	sys.subscribe('IP_READY', function() rdy = true  end)
-	sys.subscribe('IP_LOSE',  function() rdy = false end)
-end
+	end
+end)
 
 return fwd
 
