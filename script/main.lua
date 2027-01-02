@@ -4,11 +4,11 @@ VERSION = '0.06.7'								-- 版本号，不能有空格
 _G.sys	   = require 'sys'
 _G.sysplus = require 'sysplus'
 
-_G.rdy = { sms = false, ip = false }
+_G.rdy = {}
 
-sys.subscribe('SMS_READY', function() rdy.sms = true end) 					-- 短信就绪
-sys.subscribe('IP_READY',  function() rdy.ip  = true end)					-- 网络就绪
-sys.subscribe('IP_LOSE',   function() rdy.sms, rdy.ip = false, false end)	-- 断网
+sys.subscribe('SMS_READY', function() rdy.sms = true end) -- 短信就绪
+sys.subscribe('IP_READY',  function() rdy.ip  = true end) -- 网络就绪
+sys.subscribe('IP_LOSE',   function() rdy 	  = {} 	 end) -- 断网
 
 do
 	-- 统一新老固件print行为
