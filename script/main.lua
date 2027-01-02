@@ -1,7 +1,6 @@
 PROJECT = '780_Fwd'								-- 项目名，不能有空格
 VERSION = '0.06.7'								-- 版本号，不能有空格
 
--- 全局变量，系统库
 _G.sys	   = require 'sys'
 _G.sysplus = require 'sysplus'
 
@@ -41,12 +40,11 @@ if wdt then
 	sys.timerLoopStart(wdt.feed, 3000)
 end
 
--- 关闭异常日志上报
+-- 异常日志上报，关闭
 if errDump then
 	errDump.config(false)
 end
 
--- 局部变量，用户库
 local	config = require 'config'
 local	module = require 'module'
 local	   sim = require 'sim'
@@ -213,15 +211,15 @@ do
 
 	-- IP_READY检测
 	-- 场景 1 开机未联网 2 断网未恢复联网
-	sys.subscribe('IP_LOSE', function()
-		sys.taskInit(function()
-			local succ = sys.waitUntil('IP_READY', 1000 * 10)
-			-- 两者皆为false，条件才成立
-			if not (rdy.ip or succ) then
-				rst('开机/断网，超时未联网')
-			end
+	do
+		local tid
+		sys.subscribe('IP_LOSE', function()
+			sys.timerStop(tid)
+			tid = sys.timerStart(function()
+				if not rdy.ip then rst('开机/断网，超时未联网') end
+			end, 1000 * 10)
 		end)
-	end)
+	end
 
 	-- SMS_READY检测
 	do
@@ -232,21 +230,17 @@ do
 
 		-- 命中例外时，赋值chk为false
 		for _, v in ipairs({ '780epv', '718pv' }) do
-			if (bsp:endsWith(v)) then
-				chk = false
-			end
+			if (bsp:endsWith(v)) then chk = false end
 		end
 
 		-- chk为false时，不检测
 		if chk then
+			local tid
 			sys.subscribe('IP_LOSE', function()
-				sys.taskInit(function()
-					local succ = sys.waitUntil('SMS_READY', 1000 * 20)
-					-- 两者皆为false，条件才成立
-					if not (rdy.sms or succ) then
-						rst('短信功能超时未就绪')
-					end
-				end)
+				sys.timerStop(tid)
+				tid = sys.timerStart(function()
+					if not rdy.sms then rst('短信功能超时未就绪') end
+				end, 1000 * 20)
 			end)
 		end
 		-- 不支持SMS_READY的底层，将造成周期性mobile.reset()。不确定时，保持功能关闭
@@ -288,43 +282,41 @@ do
 			me		= sim.number
 		})
 	end)
+end
 
-	-- 短信指令
-	do
-		-- 构建管理员号码名单
-		local admins = {}
-		for i, v in ipairs(config.system.admin or {}) do
-			admins[v] = i
+-- 短信指令
+do
+	-- 构建管理员号码名单
+	local admins = {}
+	for i, v in ipairs(config.system.admin or {}) do admins[v] = i end
+
+	-- 收到短信
+	sys.subscribe('SMS_INC', function(from, content)
+		if next(admins) and not admins[from] then return end 			 -- 名单为空或来信号码在名单内接收指令，否则中止
+		local parts = content:split('/') 								 -- 以/为关键词分割短信内容，不保留空白片段
+		if (table.remove(parts, 1)):lower() ~= 'cmd' then return end     -- 不是指令，中止 依据为是否以cmd/开头
+		if not next(parts) then return end 								 -- 指令不全，中止
+
+		local cmd 	 = (parts[1] or ''):lower()				 		  	 -- 指令类型
+		local target = tonumber(parts[2]) and parts[2] or nil 			 -- 对方号码
+		local body   = #parts > 2 and table.concat(parts, '/', 3) or nil -- 拼接剩余内容，例如发出短信的内容
+
+		-- 重启系统，示例 cmd/reboot
+		if cmd == 'reboot' then
+			print('短信指令', '重启系统')
+			sys.publish('sys_reboot')
+
+		-- 发出短信，示例 cmd/sms/10001/108
+		elseif cmd == 'sms' and target and body then
+			print('短信指令', '发送短信', '对方号码', target, '内容', body)
+			sms.send(target, body, false)
+
+		-- 拨打电话，示例 cmd/call/1008611
+		elseif cmd == 'call' and target then
+			print('短信指令', '拨打电话', target)
+			cc.dial(sim.id, target)
 		end
-
-		-- 收到短信
-		sys.subscribe('SMS_INC', function(from, content)
-			if next(admins) and not admins[from] then return end 			 -- 名单为空或来信号码在名单内接收指令，否则中止
-			local parts = content:split('/') 								 -- 以/为关键词分割短信内容，不保留空白片段
-			if (table.remove(parts, 1)):lower() ~= 'cmd' then return end     -- 不是指令，中止 依据为是否以cmd/开头
-			if not next(parts) then return end 								 -- 指令不全，中止
-
-			local cmd 	 = (parts[1] or ''):lower()				 		  	 -- 指令类型
-			local target = tonumber(parts[2]) and parts[2] or nil 			 -- 对方号码
-			local body   = #parts > 2 and table.concat(parts, '/', 3) or nil -- 拼接剩余内容，例如发出短信的内容
-
-			-- 重启系统，示例 cmd/reboot
-			if cmd == 'reboot' then
-				print('短信指令', '重启系统')
-				sys.publish('sys_reboot')
-
-			-- 发出短信，示例 cmd/sms/10001/108
-			elseif cmd == 'sms' and target and body then
-				print('短信指令', '发送短信', '对方号码', target, '内容', body)
-				sms.send(target, body, false)
-
-			-- 拨打电话，示例 cmd/call/1008611
-			elseif cmd == 'call' and target then
-				print('短信指令', '拨打电话', target)
-				cc.dial(sim.id, target)
-			end
-		end)
-	end
+	end)
 end
 
 -- VoLTE功能
@@ -377,17 +369,17 @@ do
 	end)
 end
 
-do
-	-- 重启系统
-	sys.subscribe('sys_reboot', function()
-		if fwd.pend() > 0 then
-			sys.timerStart(sys.publish, 3000, 'sys_reboot')
-		else
-			pm.reboot()
-		end
-	end)
+-- 重启系统
+sys.subscribe('sys_reboot', function()
+	if fwd.pend() > 0 then
+		sys.timerStart(sys.publish, 3000, 'sys_reboot')
+	else
+		pm.reboot()
+	end
+end)
 
-	-- 定时重启，以小时为单位
+-- 定时重启，以小时为单位
+do
 	local t = config.system.auto.reboot or 0
 	if t > 0 then
 		sys.timerStart(sys.publish, 1000 * 60 * 60 * t, 'sys_reboot')
