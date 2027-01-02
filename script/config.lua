@@ -48,13 +48,6 @@ return {
 					host = 'smtp.qq.com',
 					port = 465,
 					ssl  = 1
-				},
-				{
-					from = '123@foxmail.com',
-					auth = 'xxx',
-					host = 'smtp.qq.com',
-					port = 465,
-					ssl  = 1
 				}
 			},
 			rcpts = {
